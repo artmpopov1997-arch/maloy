@@ -1,0 +1,185 @@
+import json
+import os
+import tkinter as tk
+from tkinter import ttk, messagebox
+
+DATA_FILE = "movies.json"
+
+
+class MovieLibrary:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Movie Library — Личная кинотека")
+        self.root.geometry("900x500")
+        self.root.resizable(True, True)
+
+        # Данные
+        self.movies = []
+        self.load_data()
+
+        # Создание интерфейса
+        self.create_input_frame()
+        self.create_table()
+        self.create_filter_frame()
+
+        # Обновить таблицу
+        self.refresh_table()
+
+    # ---------- Работа с JSON ----------
+    def load_data(self):
+        if os.path.exists(DATA_FILE):
+            with open(DATA_FILE, "r", encoding="utf-8") as f:
+                self.movies = json.load(f)
+        else:
+            self.movies = []
+
+    def save_data(self):
+        with open(DATA_FILE, "w", encoding="utf-8") as f:
+            json.dump(self.movies, f, ensure_ascii=False, indent=4)
+
+    # ---------- Форма ввода ----------
+    def create_input_frame(self):
+        frame = tk.LabelFrame(self.root, text="Добавление фильма", padx=10, pady=10)
+        frame.pack(fill="x", padx=10, pady=5)
+
+        # Поля ввода
+        tk.Label(frame, text="Название:").grid(row=0, column=0, sticky="e", padx=5, pady=5)
+        self.entry_title = tk.Entry(frame, width=30)
+        self.entry_title.grid(row=0, column=1, padx=5, pady=5)
+
+        tk.Label(frame, text="Жанр:").grid(row=0, column=2, sticky="e", padx=5, pady=5)
+        self.entry_genre = tk.Entry(frame, width=20)
+        self.entry_genre.grid(row=0, column=3, padx=5, pady=5)
+
+        tk.Label(frame, text="Год выпуска:").grid(row=1, column=0, sticky="e", padx=5, pady=5)
+        self.entry_year = tk.Entry(frame, width=10)
+        self.entry_year.grid(row=1, column=1, padx=5, pady=5, sticky="w")
+
+        tk.Label(frame, text="Рейтинг (0-10):").grid(row=1, column=2, sticky="e", padx=5, pady=5)
+        self.entry_rating = tk.Entry(frame, width=10)
+        self.entry_rating.grid(row=1, column=3, padx=5, pady=5, sticky="w")
+
+        # Кнопка добавления
+        btn_add = tk.Button(frame, text="➕ Добавить фильм", bg="green", fg="white", command=self.add_movie)
+        btn_add.grid(row=2, column=0, columnspan=4, pady=10)
+
+    # ---------- Таблица с фильмами ----------
+    def create_table(self):
+        frame = tk.LabelFrame(self.root, text="Список фильмов", padx=10, pady=10)
+        frame.pack(fill="both", expand=True, padx=10, pady=5)
+
+        columns = ("Название", "Жанр", "Год", "Рейтинг")
+        self.tree = ttk.Treeview(frame, columns=columns, show="headings", height=12)
+
+        for col in columns:
+            self.tree.heading(col, text=col)
+            self.tree.column(col, width=150)
+
+        scrollbar = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scrollbar.set)
+        self.tree.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+    # ---------- Фильтрация ----------
+    def create_filter_frame(self):
+        frame = tk.Frame(self.root)
+        frame.pack(fill="x", padx=10, pady=5)
+
+        tk.Label(frame, text="Фильтр по жанру:").pack(side="left", padx=5)
+        self.filter_genre_entry = tk.Entry(frame, width=15)
+        self.filter_genre_entry.pack(side="left", padx=5)
+        self.filter_genre_entry.bind("<KeyRelease>", lambda e: self.refresh_table())
+
+        tk.Label(frame, text="Фильтр по году:").pack(side="left", padx=5)
+        self.filter_year_entry = tk.Entry(frame, width=10)
+        self.filter_year_entry.pack(side="left", padx=5)
+        self.filter_year_entry.bind("<KeyRelease>", lambda e: self.refresh_table())
+
+        btn_reset = tk.Button(frame, text="Сбросить фильтры", command=self.reset_filters)
+        btn_reset.pack(side="left", padx=20)
+
+    def reset_filters(self):
+        self.filter_genre_entry.delete(0, tk.END)
+        self.filter_year_entry.delete(0, tk.END)
+        self.refresh_table()
+
+    def get_filtered_movies(self):
+        genre_filter = self.filter_genre_entry.get().strip().lower()
+        year_filter = self.filter_year_entry.get().strip()
+
+        filtered = self.movies
+        if genre_filter:
+            filtered = [m for m in filtered if genre_filter in m["жанр"].lower()]
+        if year_filter:
+            try:
+                year_int = int(year_filter)
+                filtered = [m for m in filtered if m["год"] == year_int]
+            except ValueError:
+                pass  # Если введено не число, фильтр по году игнорируем
+        return filtered
+
+    def refresh_table(self):
+        for row in self.tree.get_children():
+            self.tree.delete(row)
+
+        for movie in self.get_filtered_movies():
+            self.tree.insert("", tk.END, values=(
+                movie["название"],
+                movie["жанр"],
+                movie["год"],
+                movie["рейтинг"]
+            ))
+
+    # ---------- Добавление с проверкой ----------
+    def add_movie(self):
+        title = self.entry_title.get().strip()
+        genre = self.entry_genre.get().strip()
+        year_str = self.entry_year.get().strip()
+        rating_str = self.entry_rating.get().strip()
+
+        # Проверка: название не пустое
+        if not title:
+            messagebox.showerror("Ошибка", "Название фильма не может быть пустым!")
+            return
+
+        # Проверка: год — число
+        if not year_str.isdigit():
+            messagebox.showerror("Ошибка", "Год должен быть числом!")
+            return
+        year = int(year_str)
+
+        # Проверка: рейтинг от 0 до 10
+        try:
+            rating = float(rating_str)
+            if rating < 0 or rating > 10:
+                messagebox.showerror("Ошибка", "Рейтинг должен быть от 0 до 10!")
+                return
+        except ValueError:
+            messagebox.showerror("Ошибка", "Рейтинг должен быть числом!")
+            return
+
+        # Добавление фильма
+        new_movie = {
+            "название": title,
+            "жанр": genre if genre else "Не указан",
+            "год": year,
+            "рейтинг": rating
+        }
+        self.movies.append(new_movie)
+        self.save_data()
+        self.refresh_table()
+
+        # Очистка полей
+        self.entry_title.delete(0, tk.END)
+        self.entry_genre.delete(0, tk.END)
+        self.entry_year.delete(0, tk.END)
+        self.entry_rating.delete(0, tk.END)
+
+        messagebox.showinfo("Успех", f"Фильм «{title}» добавлен!")
+
+
+# ---------- Запуск приложения ----------
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = MovieLibrary(root)
+    root.mainloop()
